@@ -33,7 +33,7 @@
   .comp-item input { accent-color: var(--accent); }
   .comp-name { flex:1; }
   #viewport { position:relative; background:radial-gradient(circle at 50% 50%, #101624, #05070d); }
-  canvas { display:block; width:100%; height:100%; }
+  canvas { display:block; width:100%; height:100%; touch-action:none; }
   #overlay { position:absolute; top:10px; left:10px; background:rgba(18,24,38,0.7); padding:6px 10px; border-radius:6px; font-size:12px; color:var(--muted); pointer-events:none; }
   #right { background:var(--panel); border-left:1px solid var(--border); overflow:auto; padding:12px; }
   #right h3 { margin:6px 0 10px; font-size:13px; color:var(--accent); text-transform:uppercase; letter-spacing:1px; }
@@ -54,6 +54,31 @@
   .note { background:#1a2433; border:1px solid var(--border); color:var(--muted); padding:8px; border-radius:6px; font-size:12px; margin-top:8px; }
   #measureOverlay { position:absolute; bottom:10px; right:10px; background:rgba(18,24,38,0.8); padding:8px 10px; border-radius:6px; font-size:11px; color:var(--muted); pointer-events:none; display:none; max-width:260px; }
   #measureOverlay.show { display:block; }
+
+  /* ---------- Responsive / mobile ---------- */
+  @media (max-width: 900px) {
+    #app { grid-template-rows: 48px auto 1fr auto; grid-template-columns: 1fr; height: 100vh; }
+    header { padding: 0 8px; gap: 8px; flex-wrap: wrap; }
+    header h1 { font-size: 13px; }
+    header .sub { display: none; }
+    header .views { margin-left: 0; width: 100%; overflow-x: auto; padding-bottom: 4px; }
+    header .views button { flex: 0 0 auto; padding: 4px 8px; font-size: 11px; }
+    #left, #right { border: none; max-height: 40vh; }
+    #viewport { min-height: 45vh; order: 1; }
+    #left { order: 2; }
+    #right { order: 3; }
+    footer { gap: 4px; padding: 4px 8px; overflow-x: auto; flex-wrap: nowrap; }
+    footer button { flex: 0 0 auto; }
+    footer button { padding: 6px 8px; font-size: 11px; min-height: 36px; }
+    button.ctrl { min-height: 36px; }
+    .btn-grid { grid-template-columns: 1fr 1fr; }
+  }
+  @media (max-width: 480px) {
+    header h1 { font-size: 12px; }
+    #left, #right { max-height: 35vh; font-size: 12px; }
+    #viewport { min-height: 40vh; }
+    footer button { font-size: 10px; padding: 4px 6px; }
+  }
   .dimline { color:var(--accent); }
 </style>
 </head>
@@ -184,8 +209,8 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.localClippingEnabled = true;
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x05070d);
-scene.fog = new THREE.Fog(0x05070d, 80, 220);
+scene.background = new THREE.Color(0x060a14);
+scene.fog = new THREE.Fog(0x060a14, 90, 240);
 
 const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 1000);
 camera.position.set(0, 0, 70);
@@ -211,9 +236,12 @@ scene.add(dirLight);
 const fill = new THREE.DirectionalLight(0x88aaff, 0.3);
 fill.position.set(-40,-20,-30);
 scene.add(fill);
+const rim = new THREE.PointLight(0x4fc3ff, 1.2, 80, 2);
+rim.position.set(0, 0, -20);
+scene.add(rim);
 
 // LED point light
-const ledLight = new THREE.PointLight(0x66ccff, 2.5, 60, 2);
+const ledLight = new THREE.PointLight(0x66ccff, 3.5, 70, 2);
 ledLight.position.set(0,0,6);
 scene.add(ledLight);
 
@@ -222,12 +250,13 @@ const clipPlane = new THREE.Plane(new THREE.Vector3(1,0,0), 0);
 let sectionOn = false;
 
 // ---------- Materials ----------
-const matSilver = new THREE.MeshStandardMaterial({ color:0xb8c0cc, metalness:0.85, roughness:0.25 });
-const matDark = new THREE.MeshStandardMaterial({ color:0x1a1f2b, metalness:0.7, roughness:0.4 });
-const matSteel = new THREE.MeshStandardMaterial({ color:0x6b7280, metalness:0.9, roughness:0.2 });
-const matDiffuser = new THREE.MeshStandardMaterial({ color:0x9fe7ff, emissive:0x33aaff, emissiveIntensity:1.2, transparent:true, opacity:0.85, roughness:0.1, metalness:0.0 });
-const matCopper = new THREE.MeshStandardMaterial({ color:0xb87333, metalness:0.9, roughness:0.3 });
-const matBattery = new THREE.MeshStandardMaterial({ color:0x222222, metalness:0.3, roughness:0.6 });
+const matSilver = new THREE.MeshStandardMaterial({ color:0xd8dde6, metalness:0.9, roughness:0.18 });
+const matDark = new THREE.MeshStandardMaterial({ color:0x2c3140, metalness:0.6, roughness:0.45 });
+const matSteel = new THREE.MeshStandardMaterial({ color:0xa8b0be, metalness:0.85, roughness:0.22 });
+const matDiffuser = new THREE.MeshStandardMaterial({ color:0x9fdcff, emissive:0x4fc3ff, emissiveIntensity:1.6, transparent:true, opacity:0.9, roughness:0.05, metalness:0.0 });
+const matGold = new THREE.MeshStandardMaterial({ color:0xffd24a, metalness:0.95, roughness:0.2 });
+const matCopper = new THREE.MeshStandardMaterial({ color:0xd4a03a, metalness:0.9, roughness:0.25 });
+const matBattery = new THREE.MeshStandardMaterial({ color:0xf2c14e, metalness:0.85, roughness:0.3 });
 const matWireRed = new THREE.MeshStandardMaterial({ color:0xff3333, metalness:0.2, roughness:0.7 });
 const matWireBlack = new THREE.MeshStandardMaterial({ color:0x111111, metalness:0.2, roughness:0.7 });
 const matScrew = new THREE.MeshStandardMaterial({ color:0x9aa3ad, metalness:0.9, roughness:0.2 });
