@@ -183,6 +183,7 @@
     <button onclick="toggleMeasurements()">Measurements</button>
     <button onclick="toggleLighting()">Lighting ON/OFF</button>
     <button onclick="batteryView()">Battery Compartment View</button>
+    <button data-wiring onclick="toggleWiring()">Wire Routing View</button>
     <button onclick="resetCamera()">Reset Camera</button>
   </footer>
 </div>
@@ -260,10 +261,11 @@ let sectionOn = false;
 const matSilver = new THREE.MeshStandardMaterial({ color:0xd8dde6, metalness:0.9, roughness:0.18 });
 const matDark = new THREE.MeshStandardMaterial({ color:0x2c3140, metalness:0.6, roughness:0.45 });
 const matSteel = new THREE.MeshStandardMaterial({ color:0xa8b0be, metalness:0.85, roughness:0.22 });
-const matDiffuser = new THREE.MeshStandardMaterial({ color:0xc8f0ff, emissive:0x00d4ff, emissiveIntensity:2.2, transparent:true, opacity:0.92, roughness:0.05, metalness:0.0 });
+const matDiffuser = new THREE.MeshStandardMaterial({ color:0xe8faff, emissive:0x66d9ff, emissiveIntensity:3.0, transparent:true, opacity:0.95, roughness:0.05, metalness:0.0 });
 const matGold = new THREE.MeshStandardMaterial({ color:0xffd24a, metalness:0.95, roughness:0.2 });
 const matCopper = new THREE.MeshStandardMaterial({ color:0xd4a03a, metalness:0.9, roughness:0.25 });
 const matBattery = new THREE.MeshStandardMaterial({ color:0xf2c14e, metalness:0.85, roughness:0.3 });
+const matSeg = new THREE.MeshStandardMaterial({ color:0x2ea8ff, emissive:0x33bbff, emissiveIntensity:2.0, transparent:true, opacity:0.95, roughness:0.1, metalness:0.0 });
 const matWireRed = new THREE.MeshStandardMaterial({ color:0xff3333, metalness:0.2, roughness:0.7 });
 const matWireBlack = new THREE.MeshStandardMaterial({ color:0x111111, metalness:0.2, roughness:0.7 });
 const matScrew = new THREE.MeshStandardMaterial({ color:0x9aa3ad, metalness:0.9, roughness:0.2 });
@@ -307,7 +309,7 @@ function registerComponent(cfg) {
 
 function addMesh(comp, mesh, assembledPos, explodedPos) {
   // clone material so per-mesh highlight/wireframe is independent
-  if (mesh.material) mesh.material = mesh.material.clone();
+  if (mesh.material) { mesh.material = mesh.material.clone(); mesh.material.userData.baseIntensity = mesh.material.emissiveIntensity; }
   mesh.userData.compId = comp.id;
   mesh.castShadow = true; mesh.receiveShadow = true;
   scene.add(mesh);
@@ -355,33 +357,56 @@ const innerRingGeom = annulusGeom(25, 17.5, 8); // outer dia 50, inner dia 35
 const innerRing = new THREE.Mesh(innerRingGeom, matSilver);
 addMesh(innerComp, innerRing, new THREE.Vector3(0,0,-0.5), new THREE.Vector3(0,0,8));
 
-// 3. Outer Ring + radial supports
+// Blue glowing wedge segments — the iconic arc-reactor light ring (10 wedges)
+const segmentsComp = registerComponent({
+  id:'coreSegments', name:'Blue Light Segments (×10)', diameter:70, thickness:6,
+  material:'Translucent polycarbonate (cyan emissive)',
+  purpose:'Glowing blue light panels divided by the metal spokes'
+});
+const segCount = 10;
+const segR0 = 25.5, segR1 = 34.5;   // radial span of each wedge
+for (let i=0;i<segCount;i++){
+  const a0 = (i/segCount)*Math.PI*2 + 0.16;   // small gap so spokes separate them
+  const a1 = ((i+1)/segCount)*Math.PI*2 - 0.16;
+  const shape = new THREE.Shape();
+  shape.moveTo(Math.cos(a0)*segR0, Math.sin(a0)*segR0);
+  shape.lineTo(Math.cos(a0)*segR1, Math.sin(a0)*segR1);
+  shape.absarc(0,0, segR1, a0, a1, false);
+  shape.lineTo(Math.cos(a1)*segR0, Math.sin(a1)*segR0);
+  shape.absarc(0,0, segR0, a1, a0, true);
+  const geo = new THREE.ExtrudeGeometry(shape, {depth:6, bevelEnabled:false, curveSegments:24});
+  geo.translate(0,0,-3);
+  const m = new THREE.Mesh(geo, matSeg);
+  const mid = (a0+a1)/2;
+  const ex = Math.cos(mid)*60, ey = Math.sin(mid)*60;
+  addMesh(segmentsComp, m, new THREE.Vector3(0,0,-0.6), new THREE.Vector3(ex,ey,14));
+}
+
+// 3. Outer Ring (thin silver rim at the very outside)
 const outerComp = registerComponent({
   id:'outerRing', name:'Outer Ring', diameter:70, thickness:8,
   material:'Brushed aluminum',
   purpose:'Outer structural frame with radial supports'
 });
-const outerRingGeom = annulusGeom(35, 25, 8); // dia 70 -> 50
+const outerRingGeom = annulusGeom(35, 34, 8); // thin outer rim
 const outerRing = new THREE.Mesh(outerRingGeom, matSteel);
 addMesh(outerComp, outerRing, new THREE.Vector3(0,0,-0.5), new THREE.Vector3(0,0,8));
 
-// radial supports (6) - boxes connecting inner to outer
+// radial supports (10 silver spokes) sitting on top of the blue segments
 const supportComp = registerComponent({
-  id:'supports', name:'Radial Supports (×6)', diameter:70, thickness:8,
+  id:'supports', name:'Radial Spokes (×10)', diameter:70, thickness:8,
   material:'Brushed aluminum',
-  purpose:'Structural spokes connecting inner and outer rings'
+  purpose:'Structural spokes dividing the light segments'
 });
-for (let i=0;i<6;i++){
-  const ang = (i/6)*Math.PI*2;
-  const len = 10; // radial width 25->35 = 10
-  const midR = 30;
+const spokeCount = 10;
+for (let i=0;i<spokeCount;i++){
+  const ang = (i/spokeCount)*Math.PI*2;
+  const midR = 30;               // r 25.5 -> 34.5
   const sx = Math.cos(ang)*midR;
   const sy = Math.sin(ang)*midR;
-  const g = new THREE.BoxGeometry(len, 4, 8);
+  const g = new THREE.BoxGeometry(9.5, 3.2, 8);
   const m = new THREE.Mesh(g, matSteel);
-  m.position.set(sx, sy, -0.5);
   m.rotation.z = ang;
-  // exploded: move outward radially
   const ex = Math.cos(ang)*55;
   const ey = Math.sin(ang)*55;
   addMesh(supportComp, m, new THREE.Vector3(sx,sy,-0.5), new THREE.Vector3(ex,ey,8));
@@ -487,18 +512,80 @@ addMesh(switchComp, sw, new THREE.Vector3(20, 0, -4.5), new THREE.Vector3(30,0,-
 const wireComp = registerComponent({
   id:'wires', name:'Connecting Wires (red/black)', diameter:1, thickness:40,
   material:'PVC insulated copper',
-  purpose:'Connects battery holder to LED'
+  purpose:'Routes power: battery + → switch → LED, battery − → LED'
 });
-// red wire
-const wireRedGeom = new THREE.CylinderGeometry(0.6,0.6,30,8);
-const wireRed = new THREE.Mesh(wireRedGeom, matWireRed);
-// position approximate from holder to LED
-wireRed.position.set(10, 4, -2);
-wireRed.rotation.x = Math.PI/2;
-// We'll register with manual assembled pos
-addMesh(wireComp, wireRed, new THREE.Vector3(10,4,-2), new THREE.Vector3(15,6,-30));
-const wireBlack = new THREE.Mesh(wireRedGeom.clone(), matWireBlack);
-addMesh(wireComp, wireBlack, new THREE.Vector3(-10,-4,-2), new THREE.Vector3(-15,-6,-30));
+
+// --- Real routed wires as tubes (how/where wires connect) ---
+function makeWire(points, colorHex, name){
+  const curve = new THREE.CatmullRomCurve3(points);
+  const geo = new THREE.TubeGeometry(curve, 48, 0.7, 8, false);
+  const mat = new THREE.MeshStandardMaterial({ color: colorHex, metalness:0.15, roughness:0.6, emissive:colorHex, emissiveIntensity:0.08 });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.userData.curve = curve;
+  mesh.userData.wireName = name;
+  return { mesh, curve };
+}
+
+// Terminal reference points (see terminalComp at x=±22, y=±8, z=-4.5) and switch at (20,0,-4.5)
+const pBattPos  = new THREE.Vector3(22, 8, -4.5);   // battery + terminal
+const pBattNeg  = new THREE.Vector3(-22,-8, -4.5); // battery − terminal
+const pSwitchIn = new THREE.Vector3(20, 4, -4.5);
+const pSwitchOut= new THREE.Vector3(20,-4, -4.5);
+const pLedPos   = new THREE.Vector3(6, 3, 3.5);    // LED anode
+const pLedNeg   = new THREE.Vector3(-6,-3, 3.5);   // LED cathode
+
+const redWire = makeWire([pBattPos, new THREE.Vector3(22,8,1), pSwitchIn], 0xff2222, 'RED + : Battery → Switch');
+addMesh(wireComp, redWire.mesh, new THREE.Vector3(0,0,0), new THREE.Vector3(0,0,-34));
+const redWire2 = makeWire([pSwitchOut, new THREE.Vector3(20,-4,-1), new THREE.Vector3(12,-4,2), pLedPos], 0xff2222, 'RED + : Switch → LED');
+addMesh(wireComp, redWire2.mesh, new THREE.Vector3(0,0,0), new THREE.Vector3(0,0,-30));
+const blackWire = makeWire([pBattNeg, new THREE.Vector3(-22,-8,1), new THREE.Vector3(-16,-6,2), new THREE.Vector3(-12,-4,3.5), pLedNeg], 0x111111, 'BLACK − : Battery → LED');
+addMesh(wireComp, blackWire.mesh, new THREE.Vector3(0,0,0), new THREE.Vector3(0,0,-30));
+
+// Connection nodes (glowing markers at each junction)
+const connComp = registerComponent({
+  id:'connections', name:'Wire Connections', diameter:3, thickness:3,
+  material:'Solder / crimp joint (emissive)',
+  purpose:'Where each wire lands: battery terminals, switch, LED anode/cathode'
+});
+const connPts = [
+  {p:pBattPos, label:'BATT +', col:0xff3333},
+  {p:pBattNeg, label:'BATT −', col:0x333333},
+  {p:pSwitchIn, label:'SW IN', col:0xff3333},
+  {p:pSwitchOut, label:'SW OUT', col:0xff3333},
+  {p:pLedPos, label:'LED +', col:0x33ccff},
+  {p:pLedNeg, label:'LED −', col:0x33ccff}
+];
+const sprites = [];
+connPts.forEach((c, idx) => {
+  const g = new THREE.SphereGeometry(1.4, 16, 16);
+  const mat = new THREE.MeshStandardMaterial({ color:c.col, emissive:c.col, emissiveIntensity:1.4, metalness:0.3, roughness:0.4 });
+  const m = new THREE.Mesh(g, mat);
+  addMesh(connComp, m, c.p.clone(), new THREE.Vector3(c.p.x*1.4, c.p.y*1.4, c.p.z-30));
+  // label sprite
+  const cv = document.createElement('canvas'); cv.width=256; cv.height=64;
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle='rgba(10,14,24,0.85)'; ctx.fillRect(0,0,256,64);
+  ctx.fillStyle = c.col===0x333333 ? '#bbb' : '#'+c.col.toString(16).padStart(6,'0');
+  ctx.font='bold 34px Segoe UI'; ctx.textAlign='center'; ctx.textBaseline='middle';
+  ctx.fillText(c.label,128,34);
+  const tex = new THREE.CanvasTexture(cv);
+  const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map:tex, depthTest:false, transparent:true }));
+  spr.scale.set(14,3.5,1);
+  spr.position.copy(c.p).add(new THREE.Vector3(0,6,0));
+  spr.visible = false;
+  scene.add(spr);
+  sprites.push(spr);
+});
+
+// Current-flow pulses (animated along the wires when wiring view is on)
+const pulses = [];
+[[redWire.curve,0xff3333],[redWire2.curve,0xff3333],[blackWire.curve,0x555555]].forEach(([curve,col])=>{
+  const pm = new THREE.Mesh(new THREE.SphereGeometry(1.1,12,12),
+    new THREE.MeshStandardMaterial({color:col, emissive:col, emissiveIntensity:2.5}));
+  pm.visible = false;
+  scene.add(pm);
+  pulses.push({mesh:pm, curve, t:Math.random()});
+});
 
 // ---------- TransformControls ----------
 const transformControls = new TransformControls(camera, renderer.domElement);
@@ -745,22 +832,70 @@ let lightOn = true;
 function toggleLighting(){
   lightOn = !lightOn;
   ledLight.intensity = lightOn ? 2.5 : 0;
-  components.filter(c=>c.id==='led').forEach(c => c.meshes.forEach(m => {
-    if (m.material.emissive) m.material.emissiveIntensity = lightOn ? 1.2 : 0;
+  components.filter(c=>c.id==='led' || c.id==='coreSegments').forEach(c => c.meshes.forEach(m => {
+    if (m.material.emissive) m.material.emissiveIntensity = lightOn ? (m.material.userData.baseIntensity || 0) : 0;
   }));
 }
 
 // ---------- Battery view ----------
 function batteryView(){
   setView('back');
-  // isolate battery-related components
-  const battIds = ['battCompartment','batteryHolder','batteries','terminals','powerSwitch','wires'];
+  const battIds = ['battCompartment','batteryHolder','batteries','terminals','powerSwitch','wires','connections'];
   components.forEach(c => {
-    const v = battIds.includes(c.id);
-    c.visible = true; // keep all visible but emphasize? We'll just show all and camera back
+    c.visible = true;
     c.meshes.forEach(m => m.visible = true);
   });
   syncCheckboxes();
+}
+
+// ---------- Wire routing view ----------
+let wiringOn = false;
+let wiringReturn = null;
+function toggleWiring(){
+  wiringOn = !wiringOn;
+  const btn = document.querySelector('[data-wiring]');
+  if (btn){ btn.classList.toggle('active', wiringOn); btn.textContent = wiringOn ? 'Wire Routing: ON' : 'Wire Routing View'; }
+  if (wiringOn){
+    // hide non-wiring structural parts so wiring is clearly visible
+    const keep = ['battCompartment','batteryHolder','batteries','terminals','powerSwitch','wires','connections','led','innerRing'];
+    components.forEach(c => {
+      const v = keep.includes(c.id);
+      c.visible = v;
+      c.meshes.forEach(m => m.visible = v);
+    });
+    syncCheckboxes();
+    sprites.forEach(s => s.visible = true);
+    pulses.forEach(p => p.mesh.visible = true);
+    // move camera to a rear 3/4 angle to see battery + wiring
+    animateCameraTo(new THREE.Vector3(38, 22, -46));
+    showWiringLegend();
+  } else {
+    showAll();
+    sprites.forEach(s => s.visible = false);
+    pulses.forEach(p => p.mesh.visible = false);
+    clearWiringLegend();
+  }
+}
+function showWiringLegend(){
+  const ov = document.getElementById('measureOverlay');
+  ov.classList.add('show');
+  ov.innerHTML = '<b>WIRING ROUTE</b><br>' +
+    '<span class="dimline">RED +</span> Batt(+) → Switch → LED(+)<br>' +
+    '<span class="dimline">BLACK −</span> Batt(−) → LED(−)<br>' +
+    '<span class="dimline">Legend:</span> ● junction node';
+}
+function clearWiringLegend(){ document.getElementById('measureOverlay').classList.remove('show'); }
+function animateCameraTo(endPos){
+  const startPos = camera.position.clone();
+  const startT = performance.now();
+  function step(now){
+    const t = Math.min((now-startT)/700,1);
+    const e = easeInOutCubic(t);
+    camera.position.lerpVectors(startPos, endPos, e);
+    controls.update();
+    if (t<1) requestAnimationFrame(step);
+  }
+  requestAnimationFrame(step);
 }
 
 // ---------- Restore positions ----------
@@ -804,7 +939,14 @@ resize();
 function animate(){
   requestAnimationFrame(animate);
   controls.update();
-  // update info position if selected
+  if (wiringOn){
+    // animate current flowing along wires
+    pulses.forEach(p => {
+      p.t += 0.012;
+      if (p.t > 1) p.t -= 1;
+      p.mesh.position.copy(p.curve.getPointAt(p.t));
+    });
+  }
   if (selectedMesh){
     const p = selectedMesh.position;
     document.getElementById('iPos').textContent = `${p.x.toFixed(1)}, ${p.y.toFixed(1)}, ${p.z.toFixed(1)}`;
@@ -825,6 +967,7 @@ window.toggleSection = toggleSection;
 window.toggleMeasurements = toggleMeasurements;
 window.toggleLighting = toggleLighting;
 window.batteryView = batteryView;
+window.toggleWiring = toggleWiring;
 window.isolateSelected = isolateSelected;
 window.hideSelected = hideSelected;
 window.showSelected = showSelected;
